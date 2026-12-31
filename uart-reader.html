@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AXO STORE — UART Boot Log Reader</title>
+  <style>
+    :root {
+      --bg: #07111e;
+      --bg-2: #0b1829;
+      --panel: rgba(11, 24, 41, 0.92);
+      --border: rgba(50, 230, 245, 0.22);
+      --border-strong: rgba(50, 230, 245, 0.48);
+      --cyan: #32e6f5;
+      --cyan-soft: rgba(50, 230, 245, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --red: #f87171;
+      --red-bg: rgba(239, 68, 68, 0.18);
+      --green: #4ade80;
+      --green-bg: rgba(34, 197, 94, 0.16);
+      --amber: #fcd34d;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(50, 230, 245, 0.11), transparent 36%),
+        radial-gradient(circle at 88% 92%, rgba(14, 165, 233, 0.10), transparent 38%),
+        var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 18px;
+      background: rgba(6, 17, 30, 0.94);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #06b6d4, #0284c7);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 18px;
+      color: #02131d;
+      box-shadow: 0 0 18px rgba(50, 230, 245, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--muted);
+    }
+    .status-pill.connected {
+      color: var(--green);
+      border-color: rgba(34, 197, 94, 0.5);
+      background: var(--green-bg);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    select, button, .btn {
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: 9px;
+      padding: 8px 13px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    select:focus, button:focus { outline: none; border-color: var(--cyan); }
+    button:hover, .btn:hover { border-color: var(--border-strong); background: rgba(50, 230, 245, 0.1); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-cyan {
+      background: linear-gradient(135deg, #22d3ee, #06b6d4);
+      color: #02131d;
+      border-color: transparent;
+      box-shadow: 0 0 18px rgba(50, 230, 245, 0.28);
+    }
+    .btn-cyan:hover { filter: brightness(1.08); background: linear-gradient(135deg, #22d3ee, #06b6d4); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+
+    /* Main Grid */
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+      gap: 14px;
+      padding: 14px 18px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) {
+      .main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(50, 230, 245, 0.14);
+      background: rgba(4, 14, 24, 0.65);
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+
+    /* Terminal */
+    .terminal {
+      flex: 1;
+      min-height: 410px;
+      max-height: 64vh;
+      overflow-y: auto;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      background: #040c16;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .log-line {
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .log-line.err {
+      background: var(--red-bg);
+      color: #fecaca;
+      border-left: 3px solid var(--red);
+      font-weight: 700;
+    }
+    .log-line.ok {
+      color: #86efac;
+    }
+    .log-line.sys {
+      color: var(--cyan);
+      font-style: italic;
+    }
+    .log-empty {
+      color: #64748b;
+      padding: 14px 6px;
+    }
+    .paste-box {
+      border-top: 1px solid rgba(50, 230, 245, 0.14);
+      padding: 10px 14px;
+      background: rgba(6, 17, 30, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .paste-box label { font-size: 11px; color: var(--muted); }
+    .paste-box textarea {
+      width: 100%;
+      min-height: 58px;
+      max-height: 120px;
+      resize: vertical;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #030a12;
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      padding: 7px 9px;
+    }
+
+    /* AI Panel */
+    .ai-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .fault-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+    .fault-badge.warning {
+      background: var(--amber-bg);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: var(--amber);
+    }
+    .fault-badge.info {
+      background: var(--green-bg);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    .ai-card {
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 11px 12px;
+      background: rgba(3, 11, 21, 0.65);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .ai-card h4 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      color: var(--cyan);
+      letter-spacing: 0.3px;
+    }
+    .ai-card ul, .ai-card ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .ai-card li { margin-bottom: 4px; }
+    .ai-actions {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ai-actions button { width: 100%; justify-content: center; padding: 10px 14px; }
+    .err-banner {
+      display: none;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 12px;
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .err-banner.show { display: block; }
+
+    /* Safety Strip */
+    .safety {
+      padding: 9px 18px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.10);
+      border-top: 1px solid rgba(245, 158, 11, 0.35);
+      text-align: center;
+    }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 8, 16, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+    .modal-bg.show { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 540px;
+      background: #0a192b;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .drv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(4, 14, 24, 0.72);
+      margin-bottom: 8px;
+    }
+    .drv-row strong { display: block; font-size: 13px; }
+    .drv-row span { font-size: 11.5px; color: var(--muted); }
+    .browser-warn {
+      display: none;
+      margin: 12px 18px 0;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--amber-bg);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--amber);
+      font-size: 12.5px;
+    }
+    .browser-warn.show { display: block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">A</div>
+      <div>
+        <div class="brand-title">AXO STORE — UART Boot Log Reader</div>
+        <div class="brand-sub">CH340G • CP2102 • FT232 • PL2303 (USB-to-TTL Serial Tool)</div>
+      </div>
+    </div>
+    <div class="controls">
+      <span id="statusPill" class="status-pill"><span class="dot"></span><span id="statusText">Disconnected</span></span>
+      <select id="baudSelect" title="Baud Rate">
+        <option value="9600">9600</option>
+        <option value="57600">57600</option>
+        <option value="115200" selected>115200 (Default)</option>
+        <option value="460800">460800</option>
+        <option value="921600">921600 (Fast)</option>
+        <option value="1500000">1500000</option>
+      </select>
+      <button id="connectBtn" class="btn-cyan" type="button">🔌 Connect Port</button>
+      <button id="driversBtn" type="button">All Drivers</button>
+      <button id="downloadBtn" type="button">⬇ Download .txt</button>
+    </div>
+  </header>
+
+  <div id="browserWarn" class="browser-warn">
+    ⚠ यह ब्राउज़र सीधे USB Serial पोर्ट को सपोर्ट नहीं करता। <strong>लैपटॉप/PC पर Google Chrome या Microsoft Edge</strong> खोलें।
+    अगर आप <strong>Android फोन (OTG केबल)</strong> से पढ़ना चाहते हैं, तो Play Store से
+    <a href="https://play.google.com/store/apps/details?id=de.kai_morich.serial_usb_terminal&amp;hl=en_IN" target="_blank" rel="noopener" style="color:var(--cyan);">Serial USB Terminal</a> ऐप यूज़ करें।
+  </div>
+
+  <main class="main">
+    <!-- Left: Live Serial Terminal -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>🖥 Terminal Output <span id="termMeta" style="color:var(--muted);font-weight:600;font-size:12px;"></span></h2>
+        <div class="controls">
+          <button id="autoScrollBtn" class="btn-sm" type="button">Auto-scroll: ON</button>
+          <button id="copyBtn" class="btn-sm" type="button">Copy Log</button>
+          <button id="clearBtn" class="btn-sm" type="button">Clear</button>
+        </div>
+      </div>
+      <div id="terminal" class="terminal">
+        <div class="log-empty">ऊपर <strong>Connect Port</strong> दबाकर अपना CH340G / CP2102 / FT232 पोर्ट चुनें, फिर फोन का पावर बटन दबाएँ — लाइव बूट लॉग यहाँ चलने लगेगा।</div>
+      </div>
+      <div class="paste-box">
+        <label for="manualLog">या कहीं से कॉपी किया हुआ बूट लॉग नीचे पेस्ट करके AI से जांच करवाएँ (वैकल्पिक):</label>
+        <textarea id="manualLog" placeholder="अगर फोन का लॉग पहले से कॉपी है तो यहाँ पेस्ट करें..."></textarea>
+      </div>
+    </section>
+
+    <!-- Right: AI Error Diagnosis -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>✨ AI Error Diagnosis</h2>
+      </div>
+      <div class="ai-body">
+        <div id="aiErrBanner" class="err-banner"></div>
+        <div id="aiResult">
+          <div class="ai-card">
+            <h4>कैसे काम करेगा?</h4>
+            <ol>
+              <li>पहले फोन का बूट लॉग टर्मिनल में पढ़ें (या बाईं ओर नीचे पेस्ट करें)।</li>
+              <li><strong>Analyze with AI</strong> दबाएँ — AI लॉग पढ़कर आसान हिंदी में असली खराबी बताएगा।</li>
+              <li><strong>🔊 बोलकर सुनें</strong> दबाने पर ही आवाज़ में समझाकर चुप हो जाएगा।</li>
+            </ol>
+          </div>
+        </div>
+        <div class="ai-actions">
+          <button id="analyzeBtn" class="btn-cyan" type="button">✨ Analyze with AI</button>
+          <button id="speakBtn" type="button" disabled>🔊 बोलकर सुनें (Speak Diagnosis)</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="safety">
+    ⚠ Safety: केवल <strong>GND → GND</strong> और <strong>मॉड्यूल RXD → फोन का TX</strong> जोड़ें। 1.8V स्मार्टफ़ोन में <strong>3.3V / 5V</strong> पावर पिन (या बिना 1.8V लेवल शिफ्टर के TXD) कभी न जोड़ें।
+  </footer>
+
+  <!-- All Drivers Modal -->
+  <div id="driversModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="panel-head" style="padding:0 0 12px;margin-bottom:12px;background:transparent;">
+        <h2>⬇ All USB-to-UART Drivers</h2>
+        <button id="closeDriversBtn" class="btn-sm" type="button">✕ Close</button>
+      </div>
+      <div class="drv-row">
+        <div><strong>WCH CH340 / CH341 (CH341SER.EXE)</strong><span>Windows 10/11 (32/64-bit) — CH340G मॉड्यूल के लिए</span></div>
+        <a class="btn btn-cyan btn-sm" href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">Download</a>
+      </div>
+      <div class="drv-row">
+        <div><strong>Silicon Labs CP210x (CP2102)</strong><span>Universal Windows VCP Driver</span></div>
+        <a class="btn btn-cyan btn-sm" href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">Download</a>
+      </div>
+      <div class="drv-row">
+        <div><strong>FTDI FT232RL VCP Drivers</strong><span>Windows Desktop VCP Driver</span></div>
+        <a class="btn btn-cyan btn-sm" href="https://ftdichip.com/drivers/vcp-drivers/" target="_blank" rel="noopener">Download</a>
+      </div>
+      <div class="drv-row">
+        <div><strong>Android OTG — Serial USB Terminal</strong><span>CH340, CP2102, FT232, PL2303 (Android फोन के लिए)</span></div>
+        <a class="btn btn-sm" href="https://play.google.com/store/apps/details?id=de.kai_morich.serial_usb_terminal&amp;hl=en_IN" target="_blank" rel="noopener">Play Store</a>
+      </div>
+      <div style="margin-top:10px;text-align:center;font-size:12px;color:var(--muted);">
+        अन्य मोबाइल CPU ड्राइवर्स के लिए <a href="https://musleuddin643-cloud.github.io/XAO-store/" target="_blank" rel="noopener" style="color:var(--cyan);">AXO STORE</a> पर जाएँ।
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://axo2-backend-api-production.up.railway.app";
+    const ERR_RE = /(error|err\b|fail|failed|panic|timeout|timed out|abort|aborted|emmc|ufs|ddr|pmic|fatal|corrupt|watchdog|crash|unable to mount|not found|invalid|exception)/i;
+    const OK_RE = /(\bok\b|\bpass\b|verified|initialized|ready)/i;
+
+    const $ = (id) => document.getElementById(id);
+    let port = null;
+    let reader = null;
+    let keepReading = false;
+    let autoScroll = true;
+    let rawLines = [];
+    let partialLine = "";
+    let lastSpeakText = "";
+    let isSpeaking = false;
+
+    if (!("serial" in navigator)) {
+      $("browserWarn").classList.add("show");
+      $("connectBtn").disabled = true;
+    }
+
+    function setConnected(on, label) {
+      $("statusPill").classList.toggle("connected", on);
+      $("statusText").textContent = label || (on ? "Connected" : "Disconnected");
+      $("connectBtn").textContent = on ? "⏹ Disconnect" : "🔌 Connect Port";
+      $("connectBtn").classList.toggle("btn-cyan", !on);
+      $("connectBtn").classList.toggle("btn-danger", on);
+      $("baudSelect").disabled = on;
+      $("termMeta").textContent = on ? `— ${$("baudSelect").value} bps` : "";
+    }
+
+    function appendLine(text, forceCls) {
+      const term = $("terminal");
+      const empty = term.querySelector(".log-empty");
+      if (empty) empty.remove();
+
+      const div = document.createElement("div");
+      const cls = forceCls || (ERR_RE.test(text) ? "err" : OK_RE.test(text) ? "ok" : "");
+      div.className = "log-line" + (cls ? " " + cls : "");
+      div.textContent = text;
+      term.appendChild(div);
+      if (!forceCls) rawLines.push(text);
+      if (rawLines.length > 4000) {
+        rawLines.shift();
+        if (term.firstChild) term.removeChild(term.firstChild);
+      }
+      if (autoScroll) term.scrollTop = term.scrollHeight;
+    }
+
+    function feedChunk(chunk) {
+      partialLine += chunk.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      const parts = partialLine.split("\n");
+      partialLine = parts.pop() || "";
+      for (const p of parts) {
+        if (p.length) appendLine(p);
+      }
+    }
+
+    async function connectSerial() {
+      if (port) {
+        await disconnectSerial();
+        return;
+      }
+      try {
+        port = await navigator.serial.requestPort();
+        const baudRate = Number($("baudSelect").value) || 115200;
+        await port.open({ baudRate });
+        keepReading = true;
+        setConnected(true, `Connected (${baudRate})`);
+        appendLine(`[AXO] Port connected @ ${baudRate} bps. अब फोन का पावर बटन दबाएँ...`, "sys");
+
+        const decoder = new TextDecoderStream();
+        const pipeDone = port.readable.pipeTo(decoder.writable).catch(() => {});
+        reader = decoder.readable.getReader();
+
+        while (keepReading) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) feedChunk(value);
+        }
+        await pipeDone;
+      } catch (err) {
+        if (err && err.name !== "NotFoundError") {
+          appendLine(`[AXO] Port error: ${err.message || err}`, "err");
+        }
+        await disconnectSerial(true);
+      }
+    }
+
+    async function disconnectSerial(silent) {
+      keepReading = false;
+      try {
+        if (reader) { await reader.cancel(); reader.releaseLock(); }
+      } catch (_) {}
+      reader = null;
+      try {
+        if (port) { await port.close(); }
+      } catch (_) {}
+      port = null;
+      if (partialLine.trim()) {
+        appendLine(partialLine.trim());
+        partialLine = "";
+      }
+      setConnected(false, "Disconnected");
+      if (!silent) appendLine("[AXO] Port disconnected.", "sys");
+    }
+
+    function getActiveLogText() {
+      const manual = $("manualLog").value.trim();
+      if (manual) return manual;
+      return rawLines.join("\n").trim();
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function stopSpeech() {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+      isSpeaking = false;
+      $("speakBtn").textContent = "🔊 बोलकर सुनें (Speak Diagnosis)";
+    }
+
+    async function analyzeLog() {
+      const log = getActiveLogText();
+      const banner = $("aiErrBanner");
+      banner.classList.remove("show");
+      if (!log || log.length < 5) {
+        banner.textContent = "पहले फोन का बूट लॉग पढ़ें या बाईं ओर नीचे पेस्ट करें।";
+        banner.classList.add("show");
+        return;
+      }
+      stopSpeech();
+      $("analyzeBtn").disabled = true;
+      $("analyzeBtn").textContent = "⏳ जांच हो रही है...";
+      try {
+        const res = await fetch(`${API_URL}/api/uart/analyze`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ log, baud: Number($("baudSelect").value) || 115200, lang: "hi" })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+
+        const sev = String(d.severity || "Warning").toLowerCase();
+        const badgeCls = sev === "critical" ? "" : sev === "info" ? "info" : "warning";
+        const causes = Array.isArray(d.causes_hi) ? d.causes_hi : [];
+        const actions = Array.isArray(d.actions_hi) ? d.actions_hi : [];
+
+        $("aiResult").innerHTML = `
+          <div><span class="fault-badge ${badgeCls}">⚠ ${escapeHtml(d.fault || "Fault Detected")}</span></div>
+          <div class="ai-card" style="margin-top:10px;">
+            <h4>क्या दिक्कत है?</h4>
+            <div>${escapeHtml(d.summary_hi || "")}</div>
+          </div>
+          ${causes.length ? `<div class="ai-card" style="margin-top:10px;"><h4>संभावित कारण</h4><ul>${causes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul></div>` : ""}
+          ${actions.length ? `<div class="ai-card" style="margin-top:10px;"><h4>क्या चेक करें?</h4><ol>${actions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ol></div>` : ""}
+        `;
+
+        lastSpeakText = `${d.fault || ""}. ${d.summary_hi || ""} ${actions.length ? "चेक करें: " + actions.join(". ") : ""}`.trim();
+        $("speakBtn").disabled = !lastSpeakText;
+      } catch (err) {
+        banner.textContent = err.message || "AI जांच नहीं हो सकी।";
+        banner.classList.add("show");
+      } finally {
+        $("analyzeBtn").disabled = false;
+        $("analyzeBtn").textContent = "✨ Analyze with AI";
+      }
+    }
+
+    function toggleSpeak() {
+      if (!("speechSynthesis" in window)) {
+        alert("इस ब्राउज़र में बोलकर सुनने का सपोर्ट उपलब्ध नहीं है।");
+        return;
+      }
+      if (isSpeaking) {
+        stopSpeech();
+        return;
+      }
+      if (!lastSpeakText) return;
+      stopSpeech();
+      const u = new SpeechSynthesisUtterance(lastSpeakText);
+      u.lang = "hi-IN";
+      u.rate = 0.96;
+      u.onend = () => stopSpeech();
+      u.onerror = () => stopSpeech();
+      isSpeaking = true;
+      $("speakBtn").textContent = "⏹ बोलना बंद करें (Stop)";
+      window.speechSynthesis.speak(u);
+    }
+
+    $("connectBtn").addEventListener("click", connectSerial);
+    $("autoScrollBtn").addEventListener("click", () => {
+      autoScroll = !autoScroll;
+      $("autoScrollBtn").textContent = `Auto-scroll: ${autoScroll ? "ON" : "OFF"}`;
+    });
+    $("copyBtn").addEventListener("click", async () => {
+      const txt = getActiveLogText();
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        $("copyBtn").textContent = "Copied ✓";
+        setTimeout(() => { $("copyBtn").textContent = "Copy Log"; }, 1200);
+      } catch (_) {}
+    });
+    $("clearBtn").addEventListener("click", () => {
+      rawLines = [];
+      partialLine = "";
+      $("terminal").innerHTML = `<div class="log-empty">टर्मिनल साफ़ है। नया लॉग पढ़ने के लिए फोन का पावर बटन दबाएँ।</div>`;
+      $("aiErrBanner").classList.remove("show");
+    });
+    $("downloadBtn").addEventListener("click", () => {
+      const txt = getActiveLogText();
+      if (!txt) {
+        alert("डाउनलोड करने के लिए अभी कोई लॉग नहीं है।");
+        return;
+      }
+      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `axo-uart-log-${Date.now()}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+    $("analyzeBtn").addEventListener("click", analyzeLog);
+    $("speakBtn").addEventListener("click", toggleSpeak);
+    $("driversBtn").addEventListener("click", () => $("driversModal").classList.add("show"));
+    $("closeDriversBtn").addEventListener("click", () => $("driversModal").classList.remove("show"));
+    $("driversModal").addEventListener("click", (e) => {
+      if (e.target === $("driversModal")) $("driversModal").classList.remove("show");
+    });
+  </script>
+</body>
+</html>
