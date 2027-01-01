@@ -1,0 +1,29 @@
+{
+  "id": "./uart-reader.html",
+  "name": "AXO UART Boot Log Reader",
+  "short_name": "AXO UART",
+  "description": "AXO STORE Desktop UART Boot Log Reader with Card Pro Login & AI Fault Diagnosis",
+  "start_url": "./uart-reader.html",
+  "scope": "./uart-reader.html",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "background_color": "#06131a",
+  "theme_color": "#06131a",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

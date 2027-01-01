@@ -928,11 +928,41 @@
     .ug-btn-verify { height: 40px !important; }
     .ug-footer { margin-top: 14px !important; }
 
+  
+    .ug-install-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 222, 238, 0.55);
+      background: rgba(12, 42, 54, 0.88);
+      color: #6df4ff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, transform 0.12s;
+    }
+    .ug-install-btn:hover { background: rgba(24, 72, 88, 0.96); transform: translateY(-1px); }
+    .ug-install-btn.hidden { display: none !important; }
+    #uartGateInstallBtn {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 10020;
+    }
+
   </style>
+  <link rel="manifest" href="./uart-manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="theme-color" content="#06131a" />
 </head>
 <body class="uart-locked">
   <!-- ===== AXO CARD PRO DESKTOP LOGIN GATE ===== -->
   <div id="uartLoginGate">
+    <button id="uartGateInstallBtn" class="ug-install-btn" type="button">⬇ Install App</button>
     <div class="ug-topbar">
       <div class="ug-top-brand">
         <svg viewBox="0 0 24 24" fill="none">
@@ -1123,6 +1153,7 @@
         <option value="1500000">1500000</option>
       </select>
       <button id="connectBtn" class="btn-cyan" type="button">🔌 Connect Port</button>
+      <button id="uartTopInstallBtn" class="ug-install-btn" type="button">⬇ Install App</button>
       <button id="driversBtn" type="button">All Drivers</button>
       <button id="downloadBtn" type="button">⬇ Download .txt</button>
       <span id="cardSessionPill" class="card-session-pill" style="display:none;"></span>
@@ -1760,6 +1791,51 @@
       }
     });
     checkSavedUartSession();
+
+  
+    /* ===== ONE-CLICK DESKTOP APP INSTALL (REAL AXO ICON) ===== */
+    let deferredInstallPrompt = null;
+    const isStandaloneApp = () =>
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+
+    function syncInstallBtns() {
+      const hide = isStandaloneApp();
+      ["uartGateInstallBtn", "uartTopInstallBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      syncInstallBtns();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      ["uartGateInstallBtn", "uartTopInstallBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.add("hidden");
+      });
+    });
+
+    async function handleUartInstallClick() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (_) {}
+        deferredInstallPrompt = null;
+        return;
+      }
+      alert("डेस्कटॉप पर असली लोगो के साथ इंस्टॉल करने के लिए:\n\nChrome/Edge में ऊपर दाईं ओर (⋮) दबाएँ →\n\"Save and share\" → \"Install page as app\" (या \"Create shortcut\" → \"Open as window\") दबा दें।");
+    }
+
+    ["uartGateInstallBtn", "uartTopInstallBtn"].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener("click", handleUartInstallClick);
+    });
+    syncInstallBtns();
 
   </script>
 </body>
