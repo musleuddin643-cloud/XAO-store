@@ -953,6 +953,77 @@
       z-index: 10020;
     }
 
+  
+    /* ===== CLEAN SINGLE-LINE DESKTOP TOPBAR (RIGHT-ALIGNED, ZERO WRAP) ===== */
+    @media (min-width: 981px) {
+      header.topbar {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        padding: 10px 16px !important;
+      }
+      header.topbar .brand {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+      }
+      header.topbar .brand-logo {
+        width: 34px !important;
+        height: 34px !important;
+        font-size: 16px !important;
+        flex-shrink: 0 !important;
+      }
+      header.topbar .brand-title {
+        font-size: 15px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      header.topbar .brand-sub {
+        font-size: 11px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      header.topbar .controls {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
+        margin-left: auto !important;
+      }
+      header.topbar .controls > *,
+      header.topbar .controls button,
+      header.topbar .controls select,
+      header.topbar .status-pill,
+      header.topbar .card-session-pill,
+      header.topbar .ug-install-btn {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        font-size: 12px !important;
+        padding: 6px 10px !important;
+        height: 34px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+      }
+      header.topbar .controls select#baudSelect {
+        padding-right: 6px !important;
+        max-width: 110px !important;
+      }
+      header.topbar .controls #uartTopInstallBtn.hidden,
+      header.topbar .controls #cardSessionPill[style*="display:none"],
+      header.topbar .controls #logoutCardBtn[style*="display:none"] {
+        display: none !important;
+      }
+    }
+
   </style>
   <link rel="manifest" href="./uart-manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
@@ -1147,15 +1218,15 @@
       <select id="baudSelect" title="Baud Rate">
         <option value="9600">9600</option>
         <option value="57600">57600</option>
-        <option value="115200" selected>115200 (Default)</option>
+        <option value="115200" selected>115200</option>
         <option value="460800">460800</option>
-        <option value="921600">921600 (Fast)</option>
+        <option value="921600">921600</option>
         <option value="1500000">1500000</option>
       </select>
       <button id="connectBtn" class="btn-cyan" type="button">🔌 Connect Port</button>
       <button id="uartTopInstallBtn" class="ug-install-btn" type="button">⬇ Install App</button>
       <button id="driversBtn" type="button">All Drivers</button>
-      <button id="downloadBtn" type="button">⬇ Download .txt</button>
+      <button id="downloadBtn" type="button">⬇ .txt</button>
       <span id="cardSessionPill" class="card-session-pill" style="display:none;"></span>
       <button id="logoutCardBtn" type="button" style="display:none;">Logout</button>
     </div>
@@ -1522,6 +1593,7 @@
   
     /* ===== AXO CARD PRO LOGIN GATE LOGIC ===== */
     const UART_TOKEN_KEY = "axo_uart_token";
+    const UART_USER_KEY = "axo_uart_user";
     let ugOtpSent = false;
     let ugResendTimer = null;
 
@@ -1622,7 +1694,7 @@
       const masked = code.length === 6 ? `••${code.slice(-4)}` : "Verified";
       const pill = $("cardSessionPill");
       if (pill) {
-        pill.textContent = `🛡 Card Pro ${masked}`;
+        pill.textContent = `🛡 Card Pro`;
         pill.style.display = "inline-flex";
       }
       const lo = $("logoutCardBtn");
@@ -1646,6 +1718,7 @@
     function lockUartGate(errText = "", needSupport = false) {
       stopUgHeartbeat();
       localStorage.removeItem(UART_TOKEN_KEY);
+      localStorage.removeItem(UART_USER_KEY);
       document.body.classList.add("uart-locked");
       $("uartLoginGate").classList.remove("hidden");
       const pill = $("cardSessionPill");
@@ -1730,6 +1803,7 @@
         if (!res.ok) { const e = new Error(d.error || "गलत OTP!"); e.support = Boolean(d.support_required); throw e; }
 
         localStorage.setItem(UART_TOKEN_KEY, d.token);
+        try { localStorage.setItem(UART_USER_KEY, JSON.stringify(d.user || { card_code: cardCode })); } catch (_) {}
         unlockUartGate(d.user || { card_code: cardCode });
         showUgMsg("");
       } catch (err) {
@@ -1790,7 +1864,17 @@
         $("ugSupportModal").setAttribute("aria-hidden", "true");
       }
     });
-    checkSavedUartSession();
+    (function bootPermanentSession() {
+      const tok = localStorage.getItem(UART_TOKEN_KEY) || "";
+      if (tok) {
+        let cachedUser = {};
+        try { cachedUser = JSON.parse(localStorage.getItem(UART_USER_KEY) || "{}"); } catch (_) {}
+        unlockUartGate(cachedUser);
+        checkSavedUartSession(true);
+      } else {
+        lockUartGate();
+      }
+    })();
 
   
     /* ===== ONE-CLICK DESKTOP APP INSTALL (REAL AXO ICON) ===== */
