@@ -1825,10 +1825,16 @@
           headers: { "Authorization": `Bearer ${tok}` },
           cache: "no-store"
         });
-        const d = await res.json();
-        if (!res.ok || !d.ok) {
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 401 || (res.status === 403 && d.auth_required)) {
           lockUartGate(d.error || "आपका कार्ड वेरीफाई नहीं या ब्लॉक है। कृपया Help & Support से संपर्क करें।", Boolean(d.support_required));
           return;
+        }
+        if (!res.ok || !d.ok) {
+          return;
+        }
+        if (d.user) {
+          try { localStorage.setItem(UART_USER_KEY, JSON.stringify(d.user)); } catch (_) {}
         }
         if (!silent) unlockUartGate(d.user || {});
       } catch (_) {
