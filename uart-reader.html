@@ -818,6 +818,83 @@
       .ug-otp-wrap { grid-template-columns: 1fr; }
     }
 
+  
+    .ug-support-btn {
+      display: none;
+      width: 100%;
+      margin-top: 10px;
+      height: 40px;
+      border-radius: 9px;
+      border: 1px solid rgba(230, 195, 102, 0.58);
+      background: rgba(230, 195, 102, 0.14);
+      color: #f6d982;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background 0.15s;
+    }
+    .ug-support-btn.show { display: inline-flex; }
+    .ug-support-btn:hover { background: rgba(230, 195, 102, 0.24); }
+
+    #ugSupportModal {
+      position: fixed;
+      inset: 0;
+      z-index: 10050;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(3, 10, 14, 0.78);
+      backdrop-filter: blur(6px);
+      padding: 18px;
+    }
+    #ugSupportModal.show { display: flex; }
+    .ug-sup-box {
+      width: 100%;
+      max-width: 400px;
+      padding: 26px 24px 22px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #0d212b 0%, #08171f 100%);
+      border: 1px solid rgba(56, 222, 238, 0.42);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+      color: #e8f6f8;
+      text-align: center;
+    }
+    .ug-sup-box h3 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      color: #54f0fa;
+    }
+    .ug-sup-box p {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      color: #b4cfd7;
+      line-height: 1.5;
+    }
+    .ug-sup-slot {
+      padding: 13px 14px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.04);
+      border: 1px dashed rgba(230, 195, 102, 0.5);
+      color: #f3d277;
+      font-size: 13px;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+    .ug-sup-close {
+      width: 100%;
+      height: 40px;
+      border: none;
+      border-radius: 9px;
+      background: rgba(56, 222, 238, 0.18);
+      border: 1px solid rgba(56, 222, 238, 0.45);
+      color: #6ff4ff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
   </style>
 </head>
 <body class="uart-locked">
@@ -966,6 +1043,7 @@
 
           <button id="ugSendOtpBtn" class="ug-btn-send" type="button">Send OTP to Email &rarr;</button>
           <div id="ugMsg" class="ug-msg"></div>
+          <button id="ugSupportBtn" class="ug-support-btn" type="button">🛟 Help &amp; Support</button>
 
           <div class="ug-divider"></div>
 
@@ -1237,7 +1315,7 @@
         });
         const d = await res.json();
         if (res.status === 401 || (res.status === 403 && d.auth_required)) {
-          lockUartGate(d.error || "कृपया दोबारा Card Pro से लॉगिन करें।");
+          lockUartGate(d.error || "कृपया दोबारा Card Pro से लॉगिन करें।", Boolean(d.support_required));
           return;
         }
         if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
@@ -1383,16 +1461,19 @@
     let ugOtpSent = false;
     let ugResendTimer = null;
 
-    function showUgMsg(text, kind = "err") {
+    function showUgMsg(text, kind = "err", needSupport = false) {
       const el = $("ugMsg");
+      const sb = $("ugSupportBtn");
       if (!el) return;
       if (!text) {
         el.className = "ug-msg";
         el.textContent = "";
+        if (sb) sb.classList.remove("show");
         return;
       }
       el.className = "ug-msg show " + kind;
       el.textContent = text;
+      if (sb) sb.classList.toggle("show", Boolean(needSupport));
     }
 
     function setupDigitRow(containerId, onChange) {
@@ -1482,9 +1563,24 @@
       }
       const lo = $("logoutCardBtn");
       if (lo) lo.style.display = "inline-block";
+      startUgHeartbeat();
     }
 
-    function lockUartGate(errText = "") {
+    let ugHeartbeat = null;
+    function stopUgHeartbeat() {
+      if (ugHeartbeat) { clearInterval(ugHeartbeat); ugHeartbeat = null; }
+    }
+    function startUgHeartbeat() {
+      stopUgHeartbeat();
+      ugHeartbeat = setInterval(() => {
+        if (!document.body.classList.contains("uart-locked")) {
+          checkSavedUartSession(true);
+        }
+      }, 60000);
+    }
+
+    function lockUartGate(errText = "", needSupport = false) {
+      stopUgHeartbeat();
       localStorage.removeItem(UART_TOKEN_KEY);
       document.body.classList.add("uart-locked");
       $("uartLoginGate").classList.remove("hidden");
@@ -1492,7 +1588,7 @@
       if (pill) pill.style.display = "none";
       const lo = $("logoutCardBtn");
       if (lo) lo.style.display = "none";
-      if (errText) showUgMsg(errText, "err");
+      if (errText) showUgMsg(errText, "err", needSupport);
     }
 
     async function ugSendOtp() {
@@ -1527,7 +1623,7 @@
           body: JSON.stringify({ phone, email, card_code: cardCode })
         });
         const d = await res.json();
-        if (!res.ok) throw new Error(d.error || "वेरिफिकेशन फेल हो गया।");
+        if (!res.ok) { const e = new Error(d.error || "वेरिफिकेशन फेल हो गया।"); e.support = Boolean(d.support_required); throw e; }
 
         ugOtpSent = true;
         clearRowDigits("ugOtpRow");
@@ -1537,7 +1633,7 @@
         const firstOtp = document.querySelector("#ugOtpRow input");
         if (firstOtp) firstOtp.focus();
       } catch (err) {
-        showUgMsg(err.message || "OTP भेजने में समस्या आई।", "err");
+        showUgMsg(err.message || "OTP भेजने में समस्या आई।", "err", Boolean(err.support));
       } finally {
         btn.disabled = false;
         btn.innerHTML = "Send OTP to Email &rarr;";
@@ -1567,20 +1663,20 @@
           body: JSON.stringify({ phone, email, card_code: cardCode, otp })
         });
         const d = await res.json();
-        if (!res.ok) throw new Error(d.error || "गलत OTP!");
+        if (!res.ok) { const e = new Error(d.error || "गलत OTP!"); e.support = Boolean(d.support_required); throw e; }
 
         localStorage.setItem(UART_TOKEN_KEY, d.token);
         unlockUartGate(d.user || { card_code: cardCode });
         showUgMsg("");
       } catch (err) {
-        showUgMsg(err.message || "OTP वेरिफाई नहीं हो सका।", "err");
+        showUgMsg(err.message || "OTP वेरिफाई नहीं हो सका।", "err", Boolean(err.support));
       } finally {
         btn.textContent = "Verify & Open Reader";
         syncVerifyBtnState();
       }
     }
 
-    async function checkSavedUartSession() {
+    async function checkSavedUartSession(silent = false) {
       const tok = localStorage.getItem(UART_TOKEN_KEY) || "";
       if (!tok) {
         lockUartGate();
@@ -1593,12 +1689,15 @@
         });
         const d = await res.json();
         if (!res.ok || !d.ok) {
-          lockUartGate(d.error || "आपका Card Pro सेशन बंद हो गया है। कृपया दोबारा लॉगिन करें।");
+          lockUartGate(d.error || "आपका कार्ड वेरीफाई नहीं या ब्लॉक है। कृपया Help & Support से संपर्क करें।", Boolean(d.support_required));
           return;
         }
-        unlockUartGate(d.user || {});
+        if (!silent) unlockUartGate(d.user || {});
       } catch (_) {
-        lockUartGate("सर्वर से संपर्क नहीं हो पा रहा है। कृपया दोबारा कोशिश करें।");
+        if (!silent) {
+          // Keep user logged in offline during temporary network blip; next check will verify
+          unlockUartGate({});
+        }
       }
     }
 
@@ -1612,6 +1711,20 @@
       clearRowDigits("ugOtpRow");
       syncVerifyBtnState();
       lockUartGate("आप लॉगआउट हो गए हैं।");
+    });
+    $("ugSupportBtn").addEventListener("click", () => {
+      $("ugSupportModal").classList.add("show");
+      $("ugSupportModal").setAttribute("aria-hidden", "false");
+    });
+    $("ugSupCloseBtn").addEventListener("click", () => {
+      $("ugSupportModal").classList.remove("show");
+      $("ugSupportModal").setAttribute("aria-hidden", "true");
+    });
+    $("ugSupportModal").addEventListener("click", (e) => {
+      if (e.target === $("ugSupportModal")) {
+        $("ugSupportModal").classList.remove("show");
+        $("ugSupportModal").setAttribute("aria-hidden", "true");
+      }
     });
     checkSavedUartSession();
 
